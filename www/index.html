@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<title>Parc Chimères Story</title>
+<meta name="claude:search" content="Jeu de gestion en pixel art dans le style des jeux Kairosoft. On construit un parc de créatures sur une carte : enclos, boutiques, cafés et infirmerie. Des visiteurs se promènent et dépensent des pièces. On capture des créatures originales en expédition et on les entraîne.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e6edd2;--panel:#fbf9ee;--ink:#2b2230;--mute:#6b6470;--acc:#3d8b5f;--accink:#fff;--gold:#c58a00;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c231e;--panel:#2a332d;--ink:#eef0dc;--mute:#a3ab9c;--acc:#5fbf86;--accink:#10201a;--gold:#f0c040;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1c231e;--panel:#2a332d;--ink:#eef0dc;--mute:#a3ab9c;--acc:#5fbf86;--accink:#10201a;--gold:#f0c040;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0 auto;background:var(--bg);color:var(--ink);font:16px/1.35 "Pixelify Sans",ui-monospace,Menlo,monospace;max-width:520px;padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+img{image-rendering:pixelated;display:block}
+.box{background:var(--panel);border:3px solid var(--ink);box-shadow:0 4px 0 var(--ink);margin:12px}
+#top{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;padding:10px 14px;background:linear-gradient(#4a90d9,#2a5fa8);color:#fff;font-weight:700;border-bottom:3px solid #17356b}
+button{font:inherit;color:var(--ink);background:var(--panel);border:3px solid var(--ink);box-shadow:0 3px 0 var(--ink);padding:8px 10px;cursor:pointer}
+button:active{transform:translateY(3px);box-shadow:none}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.go,button.on{background:var(--acc);color:var(--accink);font-weight:700}
+#nav{position:fixed;bottom:0;left:0;right:0;max-width:520px;margin:0 auto;display:flex;gap:8px;padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px));background:var(--bg);border-top:3px solid var(--ink)}
+#nav button{flex:1}
+#cv{display:block;margin:10px auto 0;width:min(calc(100% - 24px),calc(58vh*.8));image-rendering:pixelated;border:3px solid var(--ink);box-shadow:0 4px 0 var(--ink);touch-action:manipulation}
+#msg{text-align:center;min-height:22px;margin:8px 12px 0;font-size:14px;color:var(--mute)}
+#pal{display:flex;gap:6px;flex-wrap:wrap;margin:4px 12px}
+#pal button{flex:1 1 30%;font-size:14px;padding:6px 4px}
+.mon{display:flex;gap:12px;align-items:center;padding:10px 12px}
+.mon img{width:56px;height:56px;flex:none}
+.mon .i{flex:1;min-width:0}.mon small{display:block;color:var(--mute);font-size:13px}
+.pad{padding:14px}.pad p{margin:0 0 10px}
+.big{text-align:center}.big img{width:128px;height:128px;margin:8px auto}
+.bar{height:14px;border:3px solid var(--ink);margin:10px 0}.bar div{height:100%;background:var(--acc);width:0}
+.rare{color:var(--gold);font-weight:700}
+.dex{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:6px;padding:0 12px 12px}.dex div{aspect-ratio:1;border:2px solid var(--ink);background:var(--panel);display:grid;place-items:center;font-size:11px;color:var(--mute);align-content:center}.dex img{width:70%}.dex small{font-size:10px}
+#rp{position:fixed;inset:0;z-index:20;background:#0009;display:grid;place-items:center}#rp .box{width:min(90vw,320px)}
+</style></head><body>
+<div id="top"></div>
+<div id="park"><canvas id="cv"></canvas><div id="msg">Touche la carte pour construire.</div><div id="pal"></div></div>
+<div id="rp" hidden></div><main id="v" hidden></main>
+<nav id="nav"><button data-t="park">Parc</button><button data-t="exp">Expédition</button><button data-t="mon">Créatures</button><button data-t="dex">Bestiaire</button></nav>
+<script>
+const SP=[
+{n:"Gélatin",s:"A",b:"#5ec8f2",a:"#d2f5ff",r:0},{n:"Braisou",s:"B",b:"#f59a3c",a:"#ffe08a",r:0},
+{n:"Mousseron",s:"D",b:"#7cc95a",a:"#f08fb0",r:0},{n:"Pierrot",s:"A",b:"#b58a5c",a:"#e7cfa0",r:0},
+{n:"Aquaflot",s:"C",b:"#2fb5a8",a:"#d8fff6",r:1},{n:"Volcaron",s:"D",b:"#d9482f",a:"#ffb347",r:1},
+{n:"Floraline",s:"B",b:"#e87fc0",a:"#8fe07a",r:1},{n:"Cailloupe",s:"C",b:"#9a9aa8",a:"#f2e4b8",r:1}];
+const SH={A:["....","..oo",".obb","obbb","obkb","obbb","oaab",".ooo"],B:["ob..","obbo","obbb","obkb","obbb",".oaa",".obb",".oo."],C:["...o","..ob",".obb","obkb","obbb","abbb","aabb",".o.o"],D:["a.a.","oaoo","obbb","obkb","obbb","obaa","obbb",".ooo"]};
+const T=16,W=8,H=10,COST=50,MAXLV=10;
+const B={enclos:{n:"Enclos",c:100},boutique:{n:"Boutique",c:150},cafe:{n:"Café",c:200},soin:{n:"Soins",c:300}};
+const spc={};
+function spr(i){if(spc[i])return spc[i];const p=SP[i],c=document.createElement("canvas");c.width=c.height=8;const x=c.getContext("2d");
+SH[p.s].forEach((r,y)=>[...(r+[...r].reverse().join(""))].forEach((ch,X)=>{const col={o:"#2b2230",b:p.b,a:p.a,k:"#1a1420"}[ch];if(col){x.fillStyle=col;x.fillRect(X,y,1,1)}}));return spc[i]=c}
+const PK=1025;
+function mb(s){return()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const PRE=['Pyr','Aqu','Flo','Terr','Zeph','Lum','Nox','Gla','Bri','Mou','Cai','Vol','Ner','Sol','Kra','Pli','Dra','Fel','Tor','Mik'],MID=['a','o','i','u','ae','io'],SUF=['ron','lix','mus','pho','dor','tin','zel','bit','lune','ko','nyx','fle'],TIER=[[],[],[],[]];
+SP.length=0;
+for(let i=0;i<PK;i++){const rn=mb(i*7919+13),h=rn()*360,q=rn(),r=q<.6?0:q<.85?1:q<.97?2:3;SP.push({n:PRE[i%20]+MID[(i/20|0)%6]+SUF[(i/120|0)%12],h,r,sd:i*7919+13});TIER[r].push(i)}
+function spr(i){if(spc[i])return spc[i];const p=SP[i],rn=mb(p.sd+1),c=document.createElement('canvas');c.width=c.height=8;const x=c.getContext('2d'),M=[];
+for(let y=0;y<8;y++){M[y]=[];for(let k=0;k<4;k++)M[y][k]=(y>=1&&y<=6&&k>=1&&rn()<(y>=2&&y<=5?(k>=2?.95:.72):.45))?(y>=4&&rn()<.25?2:1):0}
+[[3,2],[3,3],[4,2],[4,3],[5,3],[2,3]].forEach(([y,k])=>{if(!M[y][k])M[y][k]=1});
+const F=M.map(r=>[...r,...r.slice().reverse()]),fl=(X,Y)=>Y>=0&&Y<8&&X>=0&&X<8&&F[Y][X];
+const b='hsl('+p.h+',62%,58%)',a='hsl('+((p.h+150)%360)+',75%,76%)';
+for(let Y=0;Y<8;Y++)for(let X=0;X<8;X++){let col=null;if(F[Y][X])col=(Y===3&&(X===2||X===5))?'#1a1420':F[Y][X]===2?a:b;else if(fl(X+1,Y)||fl(X-1,Y)||fl(X,Y+1)||fl(X,Y-1))col='#2b2230';if(col){x.fillStyle=col;x.fillRect(X,Y,1,1)}}
+return spc[i]=c}
+const url=i=>spr(i).toDataURL();
+function pick(){const q=Math.random(),t=q<.6?0:q<.85?1:q<.97?2:3,L=TIER[t];return L[Math.random()*L.length|0]}
+function vDex(){const n=Object.keys(S.seen).length;return `<div class='box pad'><b>Bestiaire : ${n} / ${PK}</b><br><small style='color:var(--mute)'>Capture des créatures en expédition pour les découvrir.</small></div><div class='dex'>`+SP.map((p,i)=>S.seen[i]?`<div title='${p.n}' style='${p.r>1?'border-color:var(--gold)':''}'><img src='${url(i)}' alt='${p.n}'><small>${i+1}</small></div>`:`<div>${i+1}</div>`).join('')+`</div>`}
+let S,tab="park",sel="enclos",last=null,V=[],FL=[],lt=Date.now();
+try{S=JSON.parse(localStorage.getItem("pcs1"))}catch(e){}
+if(!S||!S.b)S={g:300,t:0,id:2,ex:0,fame:0,m:[{id:1,sp:2,lv:1}],b:{"3,4":"enclos"}};
+S.u=S.u||{};S.mo=S.mo||{i:0,v:0};S.seen=S.seen||{};S.m.forEach(m=>S.seen[m.sp]=1);
+function report(){const m=S.mo,b=Math.floor(m.i*.1)+20,n=Math.floor(S.t/400),r=document.getElementById("rp");S.g+=b;
+r.innerHTML=`<div class="box pad big"><p><b>Bilan du mois ${n}</b></p><p>Visiteurs : ${m.v}<br>Recettes : 🪙${m.i}<br>Prime du mois : 🪙${b}</p><button class="go" onclick="document.getElementById('rp').hidden=true">Continuer</button></div>`;r.hidden=false;S.mo={i:0,v:0}}
+const base=m=>[2,4,8,20][SP[m.sp].r]*m.lv*(m.lv>=5?1.5:1);
+const encs=()=>Object.keys(S.b).filter(k=>S.b[k]==="enclos");
+const monAt=k=>S.m[encs().indexOf(k)];
+const save=()=>{try{localStorage.setItem("pcs1",JSON.stringify(S))}catch(e){}};
+const D4=[[1,0],[-1,0],[0,1],[0,-1]];
+function tick(){S.t++;lt=Date.now();if(S.t%400===0)report();
+const att=encs().reduce((a,k)=>{const m=monAt(k);return a+(m?base(m):0)},0);
+if(V.length<16&&Math.random()<Math.min(.9,.2+att/40)){const x=3+(Math.random()<.5?1:0);V.push({x,y:H-1,px:x,py:H-1,c:["#e0553a","#3b82c4","#8a54c4","#e8b422","#2fb5a8"][Math.random()*5|0],life:40+(Math.random()*30|0),seen:{}});S.fame++;S.mo.v++}
+V.forEach(v=>{v.px=v.x;v.py=v.y;
+const n=D4.map(d=>[v.x+d[0],v.y+d[1]]).filter(p=>p[0]>=0&&p[0]<W&&p[1]>=0&&p[1]<H&&!S.b[p]);
+if(n.length){const p=n[Math.random()*n.length|0];v.x=p[0];v.y=p[1]}
+D4.forEach(d=>{const x=v.x+d[0],y=v.y+d[1],k=x+","+y,b=S.b[k];if(b&&!v.seen[k]){v.seen[k]=1;
+let m=b==="enclos"?monAt(k):0,g=b==="enclos"?(m?Math.round(base(m)+2):0):b==="boutique"?8:b==="cafe"?6:10;
+if(g){g=Math.round(g*(1+.5*((S.u[k]||1)-1)));S.g+=g;S.mo.i+=g;FL.push({x,y,t:0,s:"+"+g})}}});v.life--});
+V=V.filter(v=>v.life>0);save();hud();fin()}
+const f=n=>n>=1e4?(n/1e3).toFixed(1)+"k":String(Math.floor(n));
+function hud(){document.getElementById("top").innerHTML=`<span>🪙 ${f(S.g)}</span><span>👥 ${S.fame}</span><span>Jour ${Math.floor(S.t/40)+1}</span>`}
+function msg(t){document.getElementById("msg").textContent=t}
+// carte
+const cv=document.getElementById("cv"),cx=cv.getContext("2d");cv.width=W*T;cv.height=H*T;
+const R=(x,y,w,h,c)=>{cx.fillStyle=c;cx.fillRect(x,y,w,h)};
+function bld(k,t){const[x,y]=k.split(",").map(n=>n*T);
+if(t==="enclos"){R(x+1,y+1,14,14,"#8a5a2b");R(x+3,y+3,10,10,"#9ad26a");const m=monAt(k);if(m)cx.drawImage(spr(m.sp),x+4,y+4,8,8)}
+else{const roof={boutique:"#d9482f",cafe:"#3b82c4",soin:"#e87fc0"}[t];R(x+2,y+6,12,9,t==="soin"?"#fff":"#f3e6c4");R(x+1,y+2,14,5,roof);R(x+7,y+10,3,5,"#6b4a2a");
+if(t==="cafe")R(x+3,y+9,3,3,"#fff");if(t==="soin"){R(x+3,y+9,3,1,"#3d8b5f");R(x+4,y+8,1,3,"#3d8b5f")}}}
+const TREES=[[0,0],[7,0],[0,3],[7,4],[0,7],[7,8],[1,9],[6,9],[5,0]],POND=[[1,1],[2,1],[1,2]];
+function deco(){POND.forEach(([a,b])=>{R(a*T+1,b*T+1,14,14,"#4aa8dc");R(a*T+3,b*T+3,4,2,"#d2f5ff")});TREES.forEach(([a,b])=>{const x=a*T,y=b*T;R(x+7,y+10,2,5,"#6b4a2a");R(x+3,y+3,10,8,"#2f8f4a");R(x+5,y+1,6,3,"#3fae5d");R(x+5,y+4,2,2,"#7fd68f")})}
+let pt=performance.now();
+function draw(now){const dt=(now-pt)/1000;pt=now;
+for(let y=0;y<H;y++)for(let x=0;x<W;x++)R(x*T,y*T,T,T,y===H-1&&(x===3||x===4)?"#c9a66b":(x+y)%2?"#7cc95a":"#72bf52");
+deco();for(const k in S.b){bld(k,S.b[k]);const[a,b]=k.split(",");for(let i=1;i<(S.u[k]||1);i++)R(a*T+1+i*4,b*T,3,3,"#ffd84a")}
+const q=Math.min(1,(Date.now()-lt)/500);
+V.forEach(v=>{const x=(v.px+(v.x-v.px)*q)*T,y=(v.py+(v.y-v.py)*q)*T;R(x+6,y+3,4,3,"#f2c9a0");R(x+5,y+6,6,5,v.c);R(x+5,y+11,2,2,"#2b2230");R(x+9,y+11,2,2,"#2b2230")});
+cx.font="bold 8px monospace";cx.textAlign="center";
+FL=FL.filter(o=>(o.t+=dt)<1);FL.forEach(o=>{cx.fillStyle="#2b2230";cx.fillText(o.s,o.x*T+9,o.y*T+3-o.t*8);cx.fillStyle="#ffd84a";cx.fillText(o.s,o.x*T+8,o.y*T+2-o.t*8)});
+requestAnimationFrame(draw)}
+cv.onclick=e=>{const r=cv.getBoundingClientRect(),x=Math.floor((e.clientX-r.left)/r.width*W),y=Math.floor((e.clientY-r.top)/r.height*H),k=x+","+y;
+if(sel==="x"){if(S.b[k]){S.g+=Math.floor(B[S.b[k]].c/2);delete S.b[k];delete S.u[k];msg("Bâtiment démoli, moitié remboursée.")}return}
+if(sel==="up"){const t=S.b[k];if(t){const l=S.u[k]||1,c=B[t].c*l;if(l>=3)return msg("Niveau maximum.");if(S.g<c)return msg("Il faut 🪙"+c+" pour améliorer.");S.g-=c;S.u[k]=l+1;msg(B[t].n+" niveau "+(l+1)+" : +50 % de gains.");hud();save()}return}
+if(y===H-1)return msg("L'entrée doit rester libre.");if(S.b[k])return;
+const c=B[sel].c;if(S.g<c)return msg("Pas assez de pièces.");S.g-=c;S.b[k]=sel;
+msg(sel==="enclos"&&encs().length>S.m.length?"Capture une créature en expédition pour remplir cet enclos.":B[sel].n+" construit !");hud();save()};
+const pal=document.getElementById("pal");
+pal.innerHTML=Object.keys(B).map(k=>`<button data-k="${k}">${B[k].n}<br>🪙${B[k].c}</button>`).join("")+`<button data-k="up">Améliorer</button><button data-k="x">Démolir</button>`;
+function pm(){pal.querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.k===sel))}
+pal.onclick=e=>{const k=e.target.closest("button")?.dataset.k;if(k){sel=k;pm()}};pm();
+// expédition et créatures
+function fin(){if(S.ex&&Date.now()>=S.ex){S.ex=0;const sp=pick();const m={id:S.id++,sp,lv:1};S.m.push(m);S.seen[sp]=1;last=m.id;save();if(tab==="exp")render()}}
+function go(){if(!S.ex&&S.g>=COST){S.g-=COST;S.ex=Date.now()+4000;last=null;save();hud();render()}}
+function train(id){const m=S.m.find(x=>x.id===id),c=25*m.lv*m.lv;if(m.lv<MAXLV&&S.g>=c){S.g-=c;m.lv++;save();hud();render()}else msg2()}
+function msg2(){}
+const nm=m=>SP[m.sp].n+(m.lv>=5?" ★":"");
+function vExp(){const t=S.ex?Math.max(0,S.ex-Date.now()):0,m=S.m.find(x=>x.id===last);let r="";
+if(m){const i=S.m.indexOf(m);r=`<div class="box big pad"><p>Nouvelle capture !</p><img src="${url(m.sp)}" alt=""><b class="${SP[m.sp].r?"rare":""}">${SP[m.sp].n}</b><p style="color:var(--mute)">${i<encs().length?"Elle rejoint un enclos.":"Construis un enclos pour la loger."}</p></div>`}
+return`<div class="box pad"><p><b>Partir en expédition</b></p><p>Rapporte une créature au hasard. Parmi ${PK} créatures différentes, certaines sont légendaires.</p><div class="bar"><div id="pb" style="width:${S.ex?100-t/40:0}%"></div></div><button class="go" style="width:100%" onclick="go()">${S.ex?"En route…":"Lancer 🪙"+COST}</button></div>`+r}
+function vMon(){const E=encs().length;return S.m.map((m,i)=>`<div class="box mon"><img src="${url(m.sp)}" alt=""><div class="i"><b class="${SP[m.sp].r?"rare":""}">${nm(m)}</b> · niv ${m.lv}<small>${i<E?"Enclos "+(i+1)+" · +"+Math.round(base(m))+" par visiteur":"Attend un enclos"}</small></div><button ${m.lv>=MAXLV?"disabled":""} onclick="train(${m.id})">${m.lv>=MAXLV?"Max":"Entraîner 🪙"+25*m.lv*m.lv}</button></div>`).join("")+`<p style="margin:0 14px;color:var(--mute);font-size:14px">Les créatures occupent les enclos dans l'ordre. Au niveau 5, elles évoluent (★) et rapportent ×1,5.</p>`}
+function render(){document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("on",b.dataset.t===tab));
+document.getElementById("park").hidden=tab!=="park";const v=document.getElementById("v");v.hidden=tab==="park";
+if(tab==="exp")v.innerHTML=vExp();if(tab==="mon")v.innerHTML=vMon();if(tab==="dex")v.innerHTML=vDex()}
+document.getElementById("nav").onclick=e=>{const t=e.target.dataset.t;if(t){tab=t;render()}};
+setInterval(tick,500);
+setInterval(()=>{if(S.ex&&tab==="exp"){const t=S.ex-Date.now(),b=document.getElementById("pb");if(t>0&&b)b.style.width=(100-t/40)+"%"}},200);
+hud();render();requestAnimationFrame(draw);
+</script></body></html>
